@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+service Banco {
+
+  rpc Transferir (TransferenciaRequest) returns (Respuesta);
+
+  rpc CambiarEstado (EstadoRequest) returns (Respuesta);
+}
+
+message TransferenciaRequest {
+  string origen = 1;
+  string destino = 2;
+  double monto = 3;
+}
+
+message EstadoRequest {
+  string cedula = 1;
+  string estado = 2;
+}
+
+message Respuesta {
+  string mensaje = 1;
+}

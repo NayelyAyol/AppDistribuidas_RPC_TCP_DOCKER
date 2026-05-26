@@ -1,0 +1,24 @@
+version: "3.8"
+
+services:
+
+  tcp:
+    build:
+      context: .
+      dockerfile: TCP/Dockerfile
+    ports:
+      - "4002:5000"
+
+  xmlrpc:
+    build:
+      context: .
+      dockerfile: XMLRPC/Dockerfile
+    ports:
+      - "4003:8000"
+
+  grpc:
+    build:
+      context: .
+      dockerfile: GRPC/Dockerfile
+    ports:
+      - "4001:8000"

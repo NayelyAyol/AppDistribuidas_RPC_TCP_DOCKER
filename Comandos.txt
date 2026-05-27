@@ -1,0 +1,173 @@
+CLIENTE
+from xmlrpc.client import ServerProxy
+import socket
+import grpc
+import banco_pb2
+import banco_pb2_grpc
+
+rpc = ServerProxy("http://localhost:4003")
+channel = grpc.insecure_channel("localhost:4001")
+stub = banco_pb2_grpc.BancoStub(channel)
+
+def enviar_tcp_directo(mensaje):
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.connect(("localhost", 4002))
+        s.send(mensaje.encode())
+        respuesta = s.recv(4096).decode()
+        s.close()
+        return respuesta
+    except Exception as e:
+        return "Error de conexión TCP: " + str(e)
+
+while True:
+    print("\nBANCO")
+    print("1 crear")
+    print("2 depositar")
+    print("3 consultar")
+    print("4 listar rpc")
+    print("5 transferir")
+    print("6 estado")
+    print("7 salir")
+
+    op = input("opcion: ")
+
+    if op == "1":
+        c = input("cedula: ")
+        n = input("nombre: ")
+        # Ahora usamos la función que abre y cierra el socket limpiamente
+        res = enviar_tcp_directo("1|" + c + "|" + n)
+        print(res)
+
+    elif op == "2":
+        c = input("cedula: ")
+        m = input("monto: ")
+        res = enviar_tcp_directo("2|" + c + "|" + m)
+        print(res)
+
+    elif op == "3":
+        c = input("cedula: ")
+        res = enviar_tcp_directo("3|" + c)
+        print(res)
+
+    elif op == "4":
+        try:
+            print(rpc.listar_cuentas())
+        except Exception as e:
+            print("Error en XMLRPC: " + str(e))
+
+    elif op == "5":
+        o = input("origen: ")
+        d = input("destino: ")
+        m = input("monto: ")
+        try:
+            r = stub.Transferir(
+                banco_pb2.TransferenciaRequest(
+                    origen=o,
+                    destino=d,
+                    monto=float(m)
+                )
+            )
+            print(r.mensaje)
+        except Exception as e:
+            print("Error en gRPC: " + str(e))
+
+    elif op == "6":
+        c = input("cedula: ")
+        e = input("estado: ")
+        try:
+            r = stub.CambiarEstado(
+                banco_pb2.EstadoRequest(
+                    cedula=c,
+                    estado=e
+                )
+            )
+            print(r.mensaje)
+        except Exception as e:
+            print("Error en gRPC: " + str(e))
+
+    elif op == "7":
+        break
+
+
+GRPC SERVER
+
+import grpc
+from concurrent import futures
+import banco_pb2
+import banco_pb2_grpc
+import socket
+
+
+def tcp(msg):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.connect(("tcp", 5000))
+    s.send(msg.encode())
+    r = s.recv(4096).decode()
+    s.close()
+    return r
+
+
+class Banco(banco_pb2_grpc.BancoServicer):
+
+    def Transferir(self, request, context):
+        msg = (
+            "TRANSFERIR|"
+            + request.origen
+            + "|"
+            + request.destino
+            + "|"
+            + str(request.monto)
+        )
+
+        return banco_pb2.Respuesta(mensaje=tcp(msg))
+
+    def CambiarEstado(self, request, context):
+        msg = (
+            "ESTADO|"
+            + request.cedula
+            + "|"
+            + request.estado
+        )
+
+        return banco_pb2.Respuesta(mensaje=tcp(msg))
+
+
+server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
+banco_pb2_grpc.add_BancoServicer_to_server(Banco(), server)
+
+server.add_insecure_port("0.0.0.0:8000")
+server.start()
+
+print("gRPC activo")
+server.wait_for_termination()
+
+
+
+
+COMANDOS
+
+- python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. monitoreo.proto
+
+
+DOCKERFILE
+
+#imagen de python en la ultima version
+FROM python:latest
+
+#Copia el archivo al contenedor, el segundo argumento es para poner la ubicacion 
+COPY servidor.py .
+
+#Para ejecutar comandos
+RUN pip install flask
+
+#Puerto en el que trabaja la aplicacion
+EXPOSE 8000
+
+#Ejecuta el comadno de la aplicacion
+CMD ["python", "servidor.py"]
+
+
+ docker-compose up
+
+docker-compose up --build
